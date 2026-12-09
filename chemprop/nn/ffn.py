@@ -107,7 +107,7 @@ class ConstrainerFFN(nn.Module, HasHParams, HyperparametersMixin):
         constraints : Tensor
             a tensor of shape ``m x t`` containing the values to which the atom or bond-level
             predictions should sum to for each molecule, where ``m`` is the number of molecules in
-            the batch.
+            the batch. A ``nan`` value means that property of that molecule is not constrained.
 
         Returns
         -------
@@ -132,8 +132,22 @@ class ConstrainerFFN(nn.Module, HasHParams, HyperparametersMixin):
             n_mols, preds.shape[1], dtype=preds.dtype, device=preds.device
         ).scatter_reduce_(0, index_torch, preds, reduce="sum", include_self=False)
 
-        pred_has_constraint = ~torch.isnan(constraints)[0]
-        deviation = constraints[:, pred_has_constraint] - per_mol_preds[:, pred_has_constraint]
+        has_constraint = ~torch.isnan(constraints)
+        if not has_constraint.any():
+            return preds
+        if k.shape[1] == preds.shape[1]:
+            pred_has_constraint = torch.ones_like(has_constraint[0])
+        else:
+            pred_has_constraint = has_constraint.any(0)
+            if pred_has_constraint.sum() != k.shape[1]:
+                raise ValueError(
+                    f"The constrainer was built with {k.shape[1]} constraints, but "
+                    f"{pred_has_constraint.sum().item()} columns of the constraints have a value "
+                    "for at least one molecule in the batch, so the constraints cannot be matched "
+                    "to the predictions."
+                )
+        deviation = torch.where(has_constraint, constraints - per_mol_preds, 0.0)
+        deviation = deviation[:, pred_has_constraint]
 
         corrections = w * deviation[batch]
         cor_shape_preds = torch.zeros_like(preds, dtype=preds.dtype, device=preds.device)
