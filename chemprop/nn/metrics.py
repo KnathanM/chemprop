@@ -113,6 +113,8 @@ class ChempropMetric(torchmetrics.Metric):
         lt_mask = torch.zeros_like(targets, dtype=torch.bool) if lt_mask is None else lt_mask
         gt_mask = torch.zeros_like(targets, dtype=torch.bool) if gt_mask is None else gt_mask
 
+        self._check_shapes(preds, targets, mask, weights, lt_mask, gt_mask)
+
         L = self._calc_unreduced_loss(preds, targets, mask, weights, lt_mask, gt_mask)
         L = L * weights.view(-1, 1) * self.task_weights * mask
 
@@ -121,6 +123,27 @@ class ChempropMetric(torchmetrics.Metric):
 
     def compute(self):
         return self.total_loss / self.num_samples
+
+    def _check_shapes(self, preds, targets, mask, weights, lt_mask, gt_mask) -> None:
+        for name, m in (("mask", mask), ("lt_mask", lt_mask), ("gt_mask", gt_mask)):
+            if m.shape != targets.shape:
+                raise ValueError(
+                    f"`{name}` must have the same shape as `targets` {tuple(targets.shape)}, "
+                    f"but got {tuple(m.shape)}"
+                )
+        if weights.numel() != targets.shape[0]:
+            raise ValueError(
+                f"`weights` must have one value per sample ({targets.shape[0]}), "
+                f"but got shape {tuple(weights.shape)}"
+            )
+        self._check_preds_shape(preds, targets)
+
+    def _check_preds_shape(self, preds, targets) -> None:
+        if preds.shape[: targets.ndim] != targets.shape:
+            raise ValueError(
+                f"the leading dimensions of `preds` {tuple(preds.shape)} must match the shape of "
+                f"`targets` {tuple(targets.shape)}"
+            )
 
     @abstractmethod
     def _calc_unreduced_loss(self, preds, targets, mask, weights, lt_mask, gt_mask) -> Tensor:
@@ -672,6 +695,14 @@ class NLogProbEnrichment(ChempropMetric):
                 f"Got nan loss with method '{method}', ensure row-wise sum of counts are nonzero or use method='sqrt'"
             )
         return zstat
+
+    def _check_preds_shape(self, preds, targets) -> None:
+        # `targets` holds the two counts (k1, k2) per sample, so only the batch dimension must match
+        if preds.shape[0] != targets.shape[0]:
+            raise ValueError(
+                f"`preds` {tuple(preds.shape)} and `targets` {tuple(targets.shape)} must have the "
+                "same batch size"
+            )
 
     def _calc_unreduced_loss(
         self, preds: Tensor, targets: Tensor, mask: Tensor, weights: Tensor, *args

@@ -154,6 +154,9 @@ class _MockDataset(Dataset):
              0, 1, 0, 0, 1, 0, 0, 0, 0, 0, 0, 1, 0, 0, 0, 0, 0, 0, 0, 0], dtype=torch.bool
         ).view(-1, 2)
         # fmt: on
+        if self.lt_mask.shape != targets.shape:
+            self.lt_mask = torch.zeros_like(targets, dtype=torch.bool)
+            self.gt_mask = torch.zeros_like(targets, dtype=torch.bool)
 
     def __len__(self):
         return len(self.targets)
