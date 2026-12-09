@@ -53,6 +53,18 @@ from chemprop.nn.metrics import (
             torch.zeros([2, 2], dtype=torch.bool),
             torch.tensor(1.25000, dtype=torch.float),
         ),
+        (
+            torch.tensor([[1, 5], [4, -2], [0, 3]], dtype=torch.float),
+            torch.tensor([[2, 4], [2, -1], [1, 0]], dtype=torch.float),
+            torch.tensor([[1, 1], [1, 1], [1, 0]], dtype=torch.bool),
+            torch.tensor([1.0, 2.0, 0.5]),
+            torch.tensor([1.0, 0.5]),
+            torch.tensor([[1, 0], [1, 0], [0, 1]], dtype=torch.bool),
+            torch.tensor([[0, 1], [0, 1], [0, 0]], dtype=torch.bool),
+            # squared errors after bounding: [[0, 0], [4, 1], [1, masked]]
+            # (4 * 2 * 1 + 1 * 2 * 0.5 + 1 * 0.5 * 1) / 5 = 1.9
+            torch.tensor(1.9, dtype=torch.float),
+        ),
     ],
 )
 def test_BoundedMSE(preds, targets, mask, weights, task_weights, lt_mask, gt_mask, mse):
@@ -76,7 +88,19 @@ def test_BoundedMSE(preds, targets, mask, weights, task_weights, lt_mask, gt_mas
             torch.zeros([2], dtype=torch.bool),
             torch.zeros([2], dtype=torch.bool),
             torch.tensor(0.39894228, dtype=torch.float),
-        )
+        ),
+        (
+            torch.tensor(
+                [[[0.0, 1.0], [1.0, 2.0]], [[2.0, 0.5], [-1.0, 1.0]], [[0.5, 4.0], [0.0, 0.25]]]
+            ),
+            torch.tensor([[1.0, 1.0], [1.0, 0.0], [0.5, 3.0]]),
+            torch.tensor([[1, 1], [1, 1], [1, 0]], dtype=torch.bool),
+            torch.tensor([1.0, 2.0, 0.5]),
+            torch.tensor([1.0, 0.5]),
+            torch.zeros([3, 2], dtype=torch.bool),
+            torch.zeros([3, 2], dtype=torch.bool),
+            torch.tensor(0.22666521, dtype=torch.float),
+        ),
     ],
 )
 def test_MVE(preds, targets, mask, weights, task_weights, lt_mask, gt_mask, likelihood):
@@ -220,6 +244,23 @@ def test_MulticlassDirichlet(
             0.2,
             torch.tensor(2.768938541, dtype=torch.float),
         ),
+        (
+            torch.tensor(
+                [
+                    [[0.0, 1.0, 2.0, 1.0], [1.0, 2.0, 1.5, 0.5]],
+                    [[2.0, 0.5, 3.0, 2.0], [-1.0, 1.5, 2.0, 1.0]],
+                    [[0.5, 3.0, 1.2, 0.3], [0.0, 1.0, 4.0, 2.0]],
+                ]
+            ),
+            torch.tensor([[1.0, 1.0], [1.0, 0.0], [0.5, 3.0]]),
+            torch.tensor([[1, 1], [1, 1], [1, 0]], dtype=torch.bool),
+            torch.tensor([1.0, 2.0, 0.5]),
+            torch.tensor([1.0, 0.5]),
+            torch.zeros([3, 2], dtype=torch.bool),
+            torch.zeros([3, 2], dtype=torch.bool),
+            0.2,
+            torch.tensor(2.04426418, dtype=torch.float),
+        ),
     ],
 )
 def test_Evidential(
@@ -282,6 +323,17 @@ def test_Evidential_wrong_dimensions(preds, targets, mask, weights, task_weights
             torch.zeros([2], dtype=torch.bool),
             torch.tensor(0.474077, dtype=torch.float),
         ),
+        (
+            torch.tensor([[0.0], [2.0], [-1.0]]),
+            torch.tensor([[1.0], [0.0], [1.0]]),
+            torch.ones([3, 1], dtype=torch.bool),
+            torch.tensor([1.0, 2.0, 0.5]),
+            torch.ones([1]),
+            torch.zeros([3, 1], dtype=torch.bool),
+            torch.zeros([3, 1], dtype=torch.bool),
+            # (log(2) * 1 + softplus(2) * 2 + softplus(1) * 0.5) / 3
+            torch.tensor(1.867878, dtype=torch.float),
+        ),
     ],
 )
 def test_BCE(preds, targets, mask, weights, task_weights, lt_mask, gt_mask, expected_loss):
@@ -315,6 +367,22 @@ def test_BCE(preds, targets, mask, weights, task_weights, lt_mask, gt_mask, expe
             torch.ones([2, 2], dtype=torch.bool),
             torch.ones([2, 2], dtype=torch.bool),
             torch.tensor(0.899472, dtype=torch.float),
+        ),
+        (
+            torch.tensor(
+                [
+                    [[1.0, 0.0, -1.0, 2.0], [0.5, 0.5, 0.0, -0.5]],
+                    [[0.0, 3.0, 1.0, 0.0], [-1.0, 0.0, 2.0, 1.0]],
+                    [[2.0, 1.0, 0.0, -2.0], [0.0, 0.0, 0.0, 4.0]],
+                ]
+            ),
+            torch.tensor([[3, 1], [1, 0], [2, 3]]),
+            torch.tensor([[1, 1], [1, 1], [0, 1]], dtype=torch.bool),
+            torch.tensor([1.0, 2.0, 0.5]),
+            torch.tensor([1.0, 0.5]),
+            torch.zeros([3, 2], dtype=torch.bool),
+            torch.zeros([3, 2], dtype=torch.bool),
+            torch.tensor(0.972154, dtype=torch.float),
         ),
     ],
 )
@@ -389,6 +457,26 @@ def test_BinaryMCC(preds, targets, mask, weights, task_weights, lt_mask, gt_mask
             torch.zeros([2, 2], dtype=bool),
             torch.zeros([2, 2], dtype=bool),
             torch.tensor(1.0, dtype=torch.float),
+        ),
+        (
+            torch.tensor(
+                [
+                    [[0.7, 0.2, 0.1], [0.1, 0.1, 0.8]],
+                    [[0.2, 0.6, 0.2], [0.3, 0.4, 0.3]],
+                    [[0.1, 0.3, 0.6], [0.5, 0.25, 0.25]],
+                    [[0.5, 0.4, 0.1], [0.2, 0.2, 0.6]],
+                    [[0.3, 0.3, 0.4], [0.6, 0.3, 0.1]],
+                ]
+            ),
+            torch.tensor([[0, 2], [1, 1], [2, 0], [1, 2], [2, 1]]),
+            torch.tensor([[1, 1], [1, 1], [1, 1], [1, 0], [1, 1]], dtype=torch.bool),
+            torch.tensor([1.0, 2.0, 0.5, 1.0, 1.5]),
+            torch.tensor([1.0, 0.5]),
+            torch.zeros([5, 2], dtype=torch.bool),
+            torch.zeros([5, 2], dtype=torch.bool),
+            # 1 - mean(MCC * task_weights), where the per-task MCCs [0.783349, 0.626628] are from
+            # sklearn.metrics.matthews_corrcoef with sample_weight=weights * mask
+            torch.tensor(0.451668, dtype=torch.float),
         ),
     ],
 )
@@ -536,6 +624,16 @@ def test_Wasserstein(
             torch.tensor(1.79683, dtype=torch.float),  # exptected_loss
             "wald",
         ),
+        (
+            torch.tensor([[0.5], [1.5], [2.0]], dtype=torch.float),  # preds
+            torch.tensor([[1, 2], [5, 3], [10, 4]], dtype=torch.int),  # targets
+            torch.ones([3, 2], dtype=torch.bool),  # mask
+            torch.tensor([1.0, 2.0, 0.5]),  # weights
+            torch.tensor(900, dtype=torch.int),  # n1
+            torch.tensor(800, dtype=torch.int),  # n2
+            torch.tensor(0.065660, dtype=torch.float),  # exptected_loss
+            "sqrt",
+        ),
     ],
 )
 def test_NLL(preds, targets, mask, weights, n1, n2, expected_loss, method):
@@ -637,7 +735,7 @@ def test_PointQuantileLoss(
 
 
 @pytest.mark.parametrize(
-    "preds,targets,mask,weights,task_weights,lt_mask,gt_mask,alpha",
+    "preds,targets,mask,weights,task_weights,lt_mask,gt_mask,alpha,expected_loss",
     [
         # Test with mask
         (
@@ -649,6 +747,7 @@ def test_PointQuantileLoss(
             torch.zeros([3, 1], dtype=torch.bool),
             torch.zeros([3, 1], dtype=torch.bool),
             0.1,
+            torch.tensor(0.1, dtype=torch.float),  # (0.1 * 1 + 0.1 * 1) / 2
         ),
         # Test with sample weights
         (
@@ -660,6 +759,7 @@ def test_PointQuantileLoss(
             torch.zeros([2, 1], dtype=torch.bool),
             torch.zeros([2, 1], dtype=torch.bool),
             0.1,
+            torch.tensor(0.125, dtype=torch.float),  # (0.5 * 0.1 + 2.0 * 0.1) / 2
         ),
         # Test with task weights
         (
@@ -671,11 +771,12 @@ def test_PointQuantileLoss(
             torch.zeros([1, 2], dtype=torch.bool),
             torch.zeros([1, 2], dtype=torch.bool),
             0.1,
+            torch.tensor(0.125, dtype=torch.float),  # (0.5 * 0.1 + 2.0 * 0.1) / 2
         ),
     ],
 )
 def test_PointQuantileLoss_with_masks_and_weights(
-    preds, targets, mask, weights, task_weights, lt_mask, gt_mask, alpha
+    preds, targets, mask, weights, task_weights, lt_mask, gt_mask, alpha, expected_loss
 ):
     """
     Test PointQuantileLoss with masks and weights.
@@ -686,7 +787,7 @@ def test_PointQuantileLoss_with_masks_and_weights(
 
     # Loss should be a scalar (averaged)
     assert loss.numel() == 1
-    assert loss.item() >= 0  # Loss should be non-negative
+    torch.testing.assert_close(loss, expected_loss)
 
 
 @pytest.mark.parametrize("alpha", [0.0, 0.1, 0.25, 0.5, 0.75, 0.9, 1.0])

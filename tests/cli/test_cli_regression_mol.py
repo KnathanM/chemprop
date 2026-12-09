@@ -2,6 +2,7 @@
 """
 
 import json
+from pathlib import Path
 import sys
 
 import pytest
@@ -13,6 +14,17 @@ from chemprop.cli.train import FoundationModels, TrainSubcommand
 from chemprop.models.model import MPNN
 
 pytestmark = pytest.mark.CLI
+
+
+def _logged_test_scores(log_path):
+    """Parse the ``test/...: <value>`` lines that ``chemprop train`` writes to its log file."""
+    scores = {}
+    for line in Path(log_path).read_text().splitlines():
+        message = line.split(" - ", 2)[-1]
+        if message.startswith("test/"):
+            key, value = message.rsplit(": ", 1)
+            scores[key] = float(value.removeprefix("tensor(").removesuffix(")"))
+    return scores
 
 
 @pytest.fixture
@@ -311,7 +323,8 @@ def test_predict_dropout_quick(monkeypatch, data_path, model_path, extra_model_p
         main()
 
 
-def test_predict_mve_quick(monkeypatch, data_path, mve_model_path):
+@pytest.mark.parametrize("calibration_method", ["zscaling", "zelikman-interval", "mve-weighting"])
+def test_predict_mve_quick(monkeypatch, data_path, mve_model_path, calibration_method):
     input_path, *_ = data_path
     args = [
         "chemprop",
@@ -325,7 +338,7 @@ def test_predict_mve_quick(monkeypatch, data_path, mve_model_path):
         "--uncertainty-method",
         "mve",
         "--calibration-method",
-        "zscaling",
+        calibration_method,
         "--evaluation-methods",
         "nll-regression",
         "miscalibration_area",
@@ -1159,7 +1172,8 @@ def test_multiple_data_files(monkeypatch, data_path):
         main()
 
 
-def test_bounded(monkeypatch, bounded_data_path):
+@pytest.mark.xfail(strict=True, reason="fixed by upstream PR 1426")
+def test_bounded(monkeypatch, bounded_data_path, tmp_path):
     args = [
         "chemprop",
         "train",
@@ -1171,8 +1185,18 @@ def test_bounded(monkeypatch, bounded_data_path):
         "3",
         "-l",
         "bounded-mse",
+        "--metrics",
+        "bounded-mse",
+        "mse",
+        "--logfile",
+        str(tmp_path / "train.log"),
     ]
 
     with monkeypatch.context() as m:
         m.setattr("sys.argv", args)
         main()
+
+    # moving predictions onto the bound when they are on the correct side of it can only reduce
+    # the error, so the bounded MSE of the test set is never larger than its MSE
+    scores = _logged_test_scores(tmp_path / "train.log")
+    assert scores["test/bounded-mse"] <= scores["test/mse"]

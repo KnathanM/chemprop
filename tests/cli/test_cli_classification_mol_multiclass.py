@@ -74,7 +74,31 @@ def test_predict_dirichlet_quick(monkeypatch, data_path, dirichlet_model_path):
         main()
 
 
-def test_predict_isotonic_quick(monkeypatch, data_path, model_path):
+@pytest.mark.parametrize(
+    "calibration_method,evaluation_method",
+    [
+        ("isotonic-multiclass", "nll-multiclass"),
+        pytest.param(
+            "conformal-multiclass",
+            "conformal-coverage-multiclass",
+            marks=pytest.mark.xfail(
+                strict=True,
+                reason="fixed by KnathanM/chemprop#17 (fix-multiclass-conformal-targets)",
+            ),
+        ),
+        pytest.param(
+            "conformal-adaptive",
+            "conformal-coverage-multiclass",
+            marks=pytest.mark.xfail(
+                strict=True,
+                reason="fixed by KnathanM/chemprop#17 (fix-multiclass-conformal-targets)",
+            ),
+        ),
+    ],
+)
+def test_predict_unc_quick(
+    monkeypatch, data_path, model_path, calibration_method, evaluation_method
+):
     args = [
         "chemprop",
         "predict",
@@ -87,9 +111,9 @@ def test_predict_isotonic_quick(monkeypatch, data_path, model_path):
         "--uncertainty-method",
         "classification",
         "--calibration-method",
-        "isotonic-multiclass",
+        calibration_method,
         "--evaluation-methods",
-        "nll-multiclass",
+        evaluation_method,
     ]
 
     with monkeypatch.context() as m:
