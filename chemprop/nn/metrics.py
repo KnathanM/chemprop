@@ -676,7 +676,12 @@ class NLogProbEnrichment(ChempropMetric):
     def _calc_unreduced_loss(
         self, preds: Tensor, targets: Tensor, mask: Tensor, weights: Tensor, *args
     ) -> Tensor:
-        R = preds.squeeze()
+        if preds.shape[1] != 1:
+            raise ValueError(
+                "NLogProbEnrichment expects one predicted enrichment per sample, i.e. preds of "
+                f"shape (b, 1), but got preds of shape {tuple(preds.shape)}."
+            )
+        R = preds[:, 0]
 
         k1 = targets[:, 0]
         k2 = targets[:, 1]
