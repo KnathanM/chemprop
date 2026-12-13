@@ -123,6 +123,17 @@ def test_PlattCalibrator(
             torch.arange(1, 101, dtype=float).unsqueeze(1),
             torch.arange(1, 101, dtype=float).unsqueeze(1) / 4,
         ),
+        (
+            torch.zeros(5, 2, dtype=float),
+            torch.ones(5, 2, dtype=float),
+            torch.tensor(
+                [[1.0, 3.0], [-1.0, 100.0], [2.0, -3.0], [-2.0, 1.0], [100.0, -1.0]], dtype=float
+            ),
+            torch.tensor([[1, 1], [1, 0], [1, 1], [1, 1], [0, 1]], dtype=bool),
+            torch.tensor([[1.0, 1.0], [2.0, 2.0]], dtype=float),
+            # the fitted variance scaling is mean(z ** 2) over the unmasked entries: 2.5 and 5
+            torch.tensor([[2.5, 5.0], [5.0, 10.0]], dtype=float),
+        ),
     ],
 )
 def test_ZScalingCalibrator(cal_preds, cal_uncs, cal_targets, cal_mask, test_uncs, cal_test_uncs):
@@ -155,6 +166,17 @@ def test_ZScalingCalibrator(cal_preds, cal_uncs, cal_targets, cal_mask, test_unc
             torch.arange(1, 101, dtype=float).unsqueeze(1),
             torch.arange(1, 101, dtype=float).unsqueeze(1) * 8100,
         ),
+        (
+            torch.zeros(5, 2, dtype=float),
+            torch.ones(5, 2, dtype=float),
+            torch.tensor(
+                [[1.0, 1.0], [2.0, 100.0], [3.0, 2.0], [4.0, 5.0], [100.0, 6.0]], dtype=float
+            ),
+            torch.tensor([[1, 1], [1, 0], [1, 1], [1, 1], [0, 1]], dtype=bool),
+            torch.tensor([[1.0, 1.0], [2.0, 2.0]], dtype=float),
+            # the 0.9 "lower" quantiles of the unmasked |z| ([1, 2, 3, 4] and [1, 2, 5, 6]) are 3 and 5
+            torch.tensor([[9.0, 25.0], [18.0, 50.0]], dtype=float),
+        ),
     ],
 )
 def test_ZelikmanCalibrator(cal_preds, cal_uncs, cal_targets, cal_mask, test_uncs, cal_test_uncs):
@@ -178,7 +200,20 @@ def test_ZelikmanCalibrator(cal_preds, cal_uncs, cal_targets, cal_mask, test_unc
             torch.ones(100, 1, dtype=bool),
             torch.arange(1, 101, dtype=float).unsqueeze(1).repeat(5, 1, 1),
             torch.arange(1, 101, dtype=float).unsqueeze(1),
-        )
+        ),
+        (
+            torch.zeros(4, 2, dtype=float),
+            torch.tensor([[1.0, 2.0], [3.0, 4.0], [5.0, 6.0], [7.0, 8.0]], dtype=float).repeat(
+                3, 1, 1
+            ),
+            torch.tensor([[1.0, 100.0], [-1.0, 2.0], [100.0, -2.0], [2.0, 1.0]], dtype=float),
+            torch.tensor([[1, 0], [1, 1], [0, 1], [1, 1]], dtype=bool),
+            # identical models, so any weighting returns the per-model variances
+            torch.tensor([[1.0, 2.0], [3.0, 4.0], [5.0, 6.0], [7.0, 8.0]], dtype=float).repeat(
+                3, 1, 1
+            ),
+            torch.tensor([[1.0, 2.0], [3.0, 4.0], [5.0, 6.0], [7.0, 8.0]], dtype=float),
+        ),
     ],
 )
 def test_MVEWeightingCalibrator(
@@ -217,7 +252,57 @@ def test_MVEWeightingCalibrator(
             torch.tensor(
                 [[[0, 1, 0], [1, 0, 0]], [[1, 0, 0], [1, 0, 0]], [[1, 0, 0], [0, 1, 0]]]
             ).int(),
-        )
+        ),
+        (
+            torch.tensor(
+                [
+                    [[0.2, 0.3, 0.5], [0.1, 0.6, 0.3]],
+                    [[0.1, 0.6, 0.3], [0.45, 0.35, 0.2]],
+                    [[0.45, 0.35, 0.2], [0.15, 0.25, 0.6]],
+                    [[0.7, 0.2, 0.1], [0.3, 0.25, 0.45]],
+                    [[0.3, 0.5, 0.2], [0.6, 0.1, 0.3]],
+                ]
+            ),
+            torch.tensor([[2, 1], [1, 0], [0, 2], [2, 0], [1, 2]]).long(),
+            torch.tensor([[1, 1], [1, 0], [1, 1], [0, 1], [1, 1]], dtype=torch.bool),
+            torch.tensor(
+                [
+                    [[0.35, 0.47, 0.18], [0.55, 0.2, 0.25]],
+                    [[0.5, 0.15, 0.35], [0.6, 0.35, 0.05]],
+                    [[0.1, 0.25, 0.65], [0.33, 0.42, 0.25]],
+                ]
+            ),
+            torch.tensor(
+                [[[0, 1, 0], [1, 0, 1]], [[1, 0, 0], [1, 0, 0]], [[0, 0, 0], [1, 1, 0]]]
+            ).int(),
+        ),
+        pytest.param(
+            torch.tensor(
+                [
+                    [[0.2, 0.3, 0.5], [0.1, 0.6, 0.3]],
+                    [[0.1, 0.6, 0.3], [0.45, 0.35, 0.2]],
+                    [[0.45, 0.35, 0.2], [0.15, 0.25, 0.6]],
+                    [[0.7, 0.2, 0.1], [0.3, 0.25, 0.45]],
+                    [[0.3, 0.5, 0.2], [0.6, 0.1, 0.3]],
+                ]
+            ),
+            torch.tensor([[2, 1], [1, 0], [0, 2], [2, 0], [1, 2]], dtype=torch.float64),
+            torch.tensor([[1, 1], [1, 0], [1, 1], [0, 1], [1, 1]], dtype=torch.bool),
+            torch.tensor(
+                [
+                    [[0.35, 0.47, 0.18], [0.55, 0.2, 0.25]],
+                    [[0.5, 0.15, 0.35], [0.6, 0.35, 0.05]],
+                    [[0.1, 0.25, 0.65], [0.33, 0.42, 0.25]],
+                ]
+            ),
+            torch.tensor(
+                [[[0, 1, 0], [1, 0, 1]], [[1, 0, 0], [1, 0, 0]], [[0, 0, 0], [1, 1, 0]]]
+            ).int(),
+            marks=pytest.mark.xfail(
+                strict=True,
+                reason="fixed by KnathanM/chemprop#17 (fix-multiclass-conformal-targets)",
+            ),
+        ),
     ],
 )
 def test_AdaptiveMulticlassConformalCalibrator(
@@ -256,7 +341,57 @@ def test_AdaptiveMulticlassConformalCalibrator(
             torch.tensor(
                 [[[0, 1, 0], [1, 0, 1]], [[1, 0, 0], [1, 1, 0]], [[1, 0, 0], [1, 1, 1]]]
             ).int(),
-        )
+        ),
+        (
+            torch.tensor(
+                [
+                    [[0.2, 0.3, 0.5], [0.1, 0.6, 0.3]],
+                    [[0.1, 0.6, 0.3], [0.45, 0.35, 0.2]],
+                    [[0.45, 0.35, 0.2], [0.15, 0.25, 0.6]],
+                    [[0.7, 0.2, 0.1], [0.3, 0.25, 0.45]],
+                    [[0.3, 0.5, 0.2], [0.6, 0.1, 0.3]],
+                ]
+            ),
+            torch.tensor([[2, 1], [1, 0], [0, 2], [2, 0], [1, 2]]).long(),
+            torch.tensor([[1, 1], [1, 0], [1, 1], [0, 1], [1, 1]], dtype=torch.bool),
+            torch.tensor(
+                [
+                    [[0.35, 0.47, 0.18], [0.55, 0.2, 0.25]],
+                    [[0.5, 0.15, 0.35], [0.6, 0.35, 0.05]],
+                    [[0.1, 0.25, 0.65], [0.33, 0.42, 0.25]],
+                ]
+            ),
+            torch.tensor(
+                [[[0, 1, 0], [1, 0, 0]], [[1, 0, 0], [1, 1, 0]], [[0, 0, 1], [1, 1, 0]]]
+            ).int(),
+        ),
+        pytest.param(
+            torch.tensor(
+                [
+                    [[0.2, 0.3, 0.5], [0.1, 0.6, 0.3]],
+                    [[0.1, 0.6, 0.3], [0.45, 0.35, 0.2]],
+                    [[0.45, 0.35, 0.2], [0.15, 0.25, 0.6]],
+                    [[0.7, 0.2, 0.1], [0.3, 0.25, 0.45]],
+                    [[0.3, 0.5, 0.2], [0.6, 0.1, 0.3]],
+                ]
+            ),
+            torch.tensor([[2, 1], [1, 0], [0, 2], [2, 0], [1, 2]], dtype=torch.float64),
+            torch.tensor([[1, 1], [1, 0], [1, 1], [0, 1], [1, 1]], dtype=torch.bool),
+            torch.tensor(
+                [
+                    [[0.35, 0.47, 0.18], [0.55, 0.2, 0.25]],
+                    [[0.5, 0.15, 0.35], [0.6, 0.35, 0.05]],
+                    [[0.1, 0.25, 0.65], [0.33, 0.42, 0.25]],
+                ]
+            ),
+            torch.tensor(
+                [[[0, 1, 0], [1, 0, 0]], [[1, 0, 0], [1, 1, 0]], [[0, 0, 1], [1, 1, 0]]]
+            ).int(),
+            marks=pytest.mark.xfail(
+                strict=True,
+                reason="fixed by KnathanM/chemprop#17 (fix-multiclass-conformal-targets)",
+            ),
+        ),
     ],
 )
 def test_MulticlassConformalCalibrator(cal_uncs, cal_targets, cal_mask, test_uncs, cal_test_uncs):
@@ -282,7 +417,28 @@ def test_MulticlassConformalCalibrator(cal_uncs, cal_targets, cal_mask, test_unc
                 [[[1, 1], [1, 0], [1, 0]], [[1, 0], [1, 1], [1, 0]], [[1, 0], [1, 0], [1, 1]]],
                 dtype=torch.int,
             ),
-        )
+        ),
+        pytest.param(
+            torch.tensor(
+                [
+                    [0.9, 0.2, 0.6],
+                    [0.3, 0.8, 0.45],
+                    [0.7, 0.6, 0.9],
+                    [0.1, 0.3, 0.2],
+                    [0.5, 0.4, 0.8],
+                ]
+            ),
+            # row 2 has no 0 and row 3 has no 1
+            torch.tensor([[1, 0, 1], [0, 1, 0], [1, 1, 1], [0, 0, 0], [1, 0, 0]]),
+            torch.tensor([[1, 1, 1], [1, 1, 1], [1, 1, 1], [1, 1, 1], [1, 1, 0]], dtype=torch.bool),
+            torch.tensor([[0.45, 0.35, 0.55], [0.6, 0.1, 0.3]]),
+            # in-set threshold -0.4 (from scores [-0.2, -0.45, -0.3, -0.4]) and out-set threshold
+            # -0.5 (from scores [-0.6, -0.8, -0.6, -0.5])
+            torch.tensor([[[1, 0], [0, 0], [1, 1]], [[1, 1], [0, 0], [0, 0]]], dtype=torch.int),
+            marks=pytest.mark.xfail(
+                strict=True, reason="fixed by KnathanM/chemprop#19 (fix-multilabel-conformal)"
+            ),
+        ),
     ],
 )
 def test_MultilabelConformalCalibrator(cal_uncs, cal_targets, cal_mask, test_uncs, cal_test_uncs):
@@ -314,6 +470,30 @@ def test_MultilabelConformalCalibrator(cal_uncs, cal_targets, cal_mask, test_unc
             torch.ones([100, 1], dtype=torch.bool),
             torch.zeros(100, 1),
             torch.ones(100, 1) * 10,
+        ),
+        (
+            torch.zeros(10, 2),
+            torch.zeros(10, 2),
+            torch.tensor(
+                [
+                    [1.0, 100.0],
+                    [2.0, 2.0],
+                    [3.0, 4.0],
+                    [4.0, 6.0],
+                    [5.0, 8.0],
+                    [6.0, 10.0],
+                    [7.0, 12.0],
+                    [8.0, 14.0],
+                    [9.0, 16.0],
+                    [100.0, -3.0],
+                ]
+            ),
+            torch.ones([10, 2], dtype=torch.bool).index_put(
+                (torch.tensor([9, 0]), torch.tensor([0, 1])), torch.tensor(False)
+            ),
+            torch.tensor([[0.0, 0.0], [1.0, 1.0]]),
+            # 9 unmasked scores per task, so qhat is the largest unmasked |error|: 9 and 16
+            torch.tensor([[9.0, 16.0], [10.0, 17.0]]),
         ),
     ],
 )

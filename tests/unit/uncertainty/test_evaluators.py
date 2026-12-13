@@ -29,6 +29,13 @@ from chemprop.uncertainty.evaluator import (
             torch.ones([1, 1], dtype=bool),
             torch.tensor([0.2]),
         ),
+        (
+            torch.tensor([[0.8, 0.3], [0.4, 0.9], [0.6, 0.5]]),
+            torch.tensor([[1, 0], [0, 1], [1, 0]]),
+            torch.tensor([[1, 1], [1, 0], [0, 1]], dtype=bool),
+            # geometric mean of the likelihoods of the unmasked entries: sqrt(0.8 * 0.6), sqrt(0.7 * 0.5)
+            torch.tensor([0.69282032, 0.59160798]),
+        ),
     ],
 )
 def test_NLLClassEvaluator(uncs, targets, mask, likelihood):
@@ -71,6 +78,20 @@ def test_NLLClassEvaluator(uncs, targets, mask, likelihood):
             torch.ones([4, 1], dtype=bool),
             torch.tensor([0.93094635]),
         ),
+        (
+            torch.tensor(
+                [
+                    [[0.7, 0.2, 0.1], [0.1, 0.1, 0.8]],
+                    [[0.2, 0.6, 0.2], [0.3, 0.4, 0.3]],
+                    [[0.1, 0.3, 0.6], [0.5, 0.25, 0.25]],
+                    [[0.5, 0.4, 0.1], [0.2, 0.2, 0.6]],
+                ]
+            ),
+            torch.tensor([[0, 2], [1, 1], [2, 0], [0, 1]]),
+            torch.tensor([[1, 1], [1, 0], [1, 1], [0, 1]], dtype=bool),
+            # (0.7 * 0.6 * 0.6) ** (1 / 3), (0.8 * 0.5 * 0.2) ** (1 / 3)
+            torch.tensor([0.63163596, 0.43088694]),
+        ),
     ],
 )
 def test_NLLMulticlassEvaluator(uncs, targets, mask, likelihood):
@@ -99,6 +120,13 @@ def test_NLLMulticlassEvaluator(uncs, targets, mask, likelihood):
             torch.zeros([2, 2]),
             torch.ones([2, 2], dtype=bool),
             torch.tensor([0.39894228, 0.39894228]),
+        ),
+        (
+            torch.tensor([[0.0, 1.0], [1.0, 2.0], [2.0, 0.0]]),
+            torch.tensor([[1.0, 2.0], [0.5, 1.0], [2.0, 4.0]]),
+            torch.tensor([[1.0, 1.0], [1.0, 0.0], [0.0, 0.0]]),
+            torch.tensor([[1, 1], [0, 1], [1, 1]], dtype=bool),
+            torch.tensor([0.15846440, 0.14483230]),
         ),
     ],
 )
@@ -129,6 +157,18 @@ def test_NLLRegressionEvaluator(preds, uncs, targets, mask, likelihood):
             torch.ones(100, 1, dtype=bool),
             torch.tensor([-1.0]),
         ),
+        (
+            torch.zeros(102, 2, dtype=float),
+            torch.cat([torch.arange(1, 101, dtype=float), torch.tensor([1.0, 2.0])])
+            .unsqueeze(1)
+            .repeat(1, 2)
+            * torch.tensor([1.0, -1.0]),
+            torch.cat([torch.arange(1, 101, dtype=float), torch.tensor([100.0, 100.0])])
+            .unsqueeze(1)
+            .repeat(1, 2),
+            torch.ones(102, 2, dtype=bool).index_fill(0, torch.tensor([100, 101]), False),
+            torch.tensor([1.0, -1.0]),
+        ),
     ],
 )
 def test_SpearmanEvaluator(preds, uncs, targets, mask, spearman_exp):
@@ -148,7 +188,37 @@ def test_SpearmanEvaluator(preds, uncs, targets, mask, spearman_exp):
             torch.tensor([[0, 0], [1, 0], [1, 1]]),
             torch.ones([3, 2], dtype=torch.bool),
             torch.tensor([0.66666, 0.33333]),
-        )
+        ),
+        (
+            torch.tensor(
+                [
+                    [[1, 0, 0], [0, 1, 1]],
+                    [[0, 1, 1], [1, 0, 0]],
+                    [[1, 1, 0], [0, 0, 1]],
+                    [[0, 0, 1], [1, 1, 0]],
+                ]
+            ),
+            torch.tensor([[0, 2], [0, 0], [1, 2], [2, 2]]),
+            torch.tensor([[1, 1], [1, 1], [1, 0], [0, 1]], dtype=torch.bool),
+            torch.tensor([0.66666, 0.66666]),
+        ),
+        pytest.param(
+            torch.tensor(
+                [
+                    [[1, 0, 0], [0, 1, 1]],
+                    [[0, 1, 1], [1, 0, 0]],
+                    [[1, 1, 0], [0, 0, 1]],
+                    [[0, 0, 1], [1, 1, 0]],
+                ]
+            ),
+            torch.tensor([[0.0, 2.0], [0.0, 0.0], [1.0, 2.0], [2.0, 2.0]], dtype=torch.float64),
+            torch.tensor([[1, 1], [1, 1], [1, 0], [0, 1]], dtype=torch.bool),
+            torch.tensor([0.66666, 0.66666]),
+            marks=pytest.mark.xfail(
+                strict=True,
+                reason="fixed by KnathanM/chemprop#17 (fix-multiclass-conformal-targets)",
+            ),
+        ),
     ],
 )
 def test_MulticlassConformalEvaluator(uncs, targets, mask, coverage):
@@ -169,7 +239,23 @@ def test_MulticlassConformalEvaluator(uncs, targets, mask, coverage):
             torch.tensor([[0, 0], [1, 0], [1, 1]]),
             torch.ones([3, 2], dtype=torch.bool),
             torch.tensor([0.66666, 0.33333]),
-        )
+        ),
+        pytest.param(
+            torch.tensor(
+                [
+                    [[0, 1], [0, 0], [1, 1]],
+                    [[1, 1], [0, 1], [0, 0]],
+                    [[0, 0], [1, 1], [0, 1]],
+                    [[0, 1], [1, 1], [0, 1]],
+                ]
+            ),
+            torch.tensor([[1, 0, 1], [0, 1, 0], [1, 0, 0], [0, 1, 1]]),
+            torch.tensor([[1, 1, 1], [1, 1, 1], [1, 0, 1], [1, 1, 1]], dtype=torch.bool),
+            torch.tensor([0.5, 1.0, 1.0]),
+            marks=pytest.mark.xfail(
+                strict=True, reason="fixed by KnathanM/chemprop#19 (fix-multilabel-conformal)"
+            ),
+        ),
     ],
 )
 def test_MultilabelConformalEvaluator(uncs, targets, mask, coverage):
@@ -206,6 +292,13 @@ def test_MultilabelConformalEvaluator(uncs, targets, mask, coverage):
             torch.ones([100, 1], dtype=torch.bool),
             torch.tensor([0.7]),
         ),
+        (
+            torch.tensor([[0.0, 1.0], [1.0, 2.0], [2.0, 0.0], [3.0, 3.0]]),
+            torch.tensor([[1.0, 0.5], [0.5, 1.0], [2.0, 1.0], [1.0, 3.0]]),
+            torch.tensor([[0.5, 2.0], [2.0, 2.5], [1.0, 0.0], [3.0, 7.0]]),
+            torch.tensor([[1, 1], [1, 1], [0, 1], [1, 1]], dtype=torch.bool),
+            torch.tensor([0.66666, 0.5]),
+        ),
     ],
 )
 def test_RegressionConformalEvaluator(preds, uncs, targets, mask, coverage):
@@ -234,6 +327,17 @@ def test_RegressionConformalEvaluator(preds, uncs, targets, mask, coverage):
             torch.ones(100, 1) * 100,
             torch.ones([100, 1], dtype=torch.bool),
             torch.tensor([0.495]),
+        ),
+        (
+            torch.zeros(102, 2),
+            torch.ones(102, 2),
+            torch.zeros(102, 2).index_fill(0, torch.tensor([100, 101]), 100.0),
+            torch.ones([102, 2], dtype=torch.bool).index_put(
+                (torch.tensor([100, 101]), torch.tensor([0, 0])), torch.tensor(False)
+            ),
+            # rows 100 and 101 have large errors; they are masked in task 0 but not in task 1, where
+            # the observed fraction in every bin is 100 / 102: sum_k |100 / 102 - k / 100| / 100
+            torch.tensor([0.495, 0.475780]),
         ),
     ],
 )
@@ -264,6 +368,24 @@ def test_CalibrationAreaEvaluator(preds, uncs, targets, mask, miscal_area):
             + torch.tensor([-2, -1, 1, 2]).repeat(25).unsqueeze(1),
             torch.ones([100, 1], dtype=torch.bool),
             torch.tensor([0.392]),
+        ),
+        (
+            torch.zeros(5, 2),
+            torch.tensor([[1.0, 4.0], [4.0, 1.0], [9.0, 16.0], [16.0, 9.0], [25.0, 4.0]]),
+            torch.tensor([[1.0, 1.0], [1.0, 1.0], [3.0, 2.0], [2.0, 3.0], [5.0, 0.0]]),
+            torch.ones([5, 2], dtype=torch.bool),
+            # one entry per bin, so ENCE = mean(|sqrt(unc) - |error|| / sqrt(unc))
+            torch.tensor([0.2, 0.4]),
+        ),
+        pytest.param(
+            torch.zeros(5, 2),
+            torch.tensor([[1.0, 4.0], [4.0, 1.0], [9.0, 16.0], [16.0, 9.0], [25.0, 4.0]]),
+            torch.tensor([[1.0, 1.0], [1.0, 1.0], [3.0, 2.0], [2.0, 3.0], [5.0, 0.0]]),
+            torch.tensor([[1, 1], [1, 0], [1, 1], [0, 1], [1, 1]], dtype=torch.bool),
+            torch.tensor([0.125, 0.5]),
+            marks=pytest.mark.xfail(
+                strict=True, reason="fixed by KnathanM/chemprop#18 (fix-ence-mask)"
+            ),
         ),
     ],
 )

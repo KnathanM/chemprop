@@ -75,6 +75,32 @@ def test_class_balance_sample(class_sampler, bin_targets: np.ndarray):
     assert sum(bin_targets[idxs]) == len(idxs) // 2
 
 
+@pytest.mark.parametrize(
+    "Y,expected_idxs",
+    [
+        (
+            np.array([[0, 0], [1, 0], [0, 0], [0, 1], [0, 0], [1, 1]], dtype=float),
+            [1, 0, 3, 2, 5, 4],
+        ),
+        pytest.param(
+            np.array(
+                [[0, 0], [1, 0], [0, np.nan], [np.nan, 1], [np.nan, np.nan], [0, 1]], dtype=float
+            ),
+            [1, 0, 3, 2, 5, 4],
+            marks=pytest.mark.xfail(
+                strict=True, reason="fixed by KnathanM/chemprop#14 (fix-class-balance-nan)"
+            ),
+        ),
+    ],
+)
+def test_class_balance_multitask(Y, expected_idxs):
+    """a datapoint is active if any task is positive; missing (NaN) labels are not positives"""
+    sampler = ClassBalanceSampler(Y, shuffle=False)
+
+    assert len(sampler) == len(expected_idxs)
+    assert list(sampler) == expected_idxs
+
+
 def test_class_balance_shuffle(class_sampler):
     idxs1 = list(class_sampler)
     idxs2 = list(class_sampler)

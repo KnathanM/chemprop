@@ -14,6 +14,17 @@ from chemprop.models import MolAtomBondMPNN
 pytestmark = pytest.mark.CLI
 
 
+def _logged_test_scores(log_path):
+    """Parse the ``test/...: <value>`` lines that ``chemprop train`` writes to its log file."""
+    scores = {}
+    for line in Path(log_path).read_text().splitlines():
+        message = line.split(" - ", 2)[-1]
+        if message.startswith("test/"):
+            key, value = message.rsplit(": ", 1)
+            scores[key] = float(value.removeprefix("tensor(").removesuffix(")"))
+    return scores
+
+
 @pytest.fixture
 def regression_data_path(data_dir):
     return (
@@ -618,7 +629,8 @@ def test_predict_regression_only_bond(
         main()
 
 
-def test_train_bounded_quick(monkeypatch, bounded_data_path):
+@pytest.mark.xfail(strict=True, reason="fixed by KnathanM/chemprop#8 (fix-mab-eval-masks)")
+def test_train_bounded_quick(monkeypatch, bounded_data_path, tmp_path):
     input_path, smiles, mol_targets, atom_targets, bond_targets, weight = bounded_data_path
 
     args = [
@@ -638,17 +650,28 @@ def test_train_bounded_quick(monkeypatch, bounded_data_path):
         "3",
         "--loss-function",
         "bounded-mse",
+        "--metrics",
+        "bounded-mse",
+        "mse",
         "--keep-h",
         "--reorder-atoms",
         "--split-sizes",
         "0.4",
         "0.3",
         "0.3",
+        "--logfile",
+        str(tmp_path / "train.log"),
     ]
 
     with monkeypatch.context() as m:
         m.setattr("sys.argv", args)
         main()
+
+    # moving predictions onto the bound when they are on the correct side of it can only reduce
+    # the error, so the bounded MSE of the test set is never larger than its MSE
+    scores = _logged_test_scores(tmp_path / "train.log")
+    for kind in ["mol", "atom", "bond"]:
+        assert scores[f"test/{kind}/bounded-mse"] <= scores[f"test/{kind}/mse"]
 
 
 def test_train_classification_quick(monkeypatch, classification_data_path):
