@@ -458,8 +458,9 @@ def make_prediction_for_models(
             else:
                 uncertainty_calibrator.fit(cal_uncs, cal_targets, cal_mask)
             test_uncs = uncertainty_calibrator.apply(test_uncs)
-            for i in range(test_individual_uncs.shape[0]):
-                test_individual_uncs[i] = uncertainty_calibrator.apply(test_individual_uncs[i])
+            test_individual_uncs = torch.stack(
+                [uncertainty_calibrator.apply(uncs) for uncs in test_individual_uncs]
+            ).to(test_individual_uncs.dtype)
 
     if args.evaluation_methods is not None:
         uncertainty_evaluators = [
@@ -520,7 +521,10 @@ def save_predictions(args, model, output_columns, test_preds, test_uncs, output_
     df_test[output_columns] = test_preds
 
     if args.uncertainty_method not in ["none", "classification"]:
-        df_test[unc_columns] = np.round(test_uncs, 6)
+        if args.calibration_method == "conformal-multilabel":
+            df_test[unc_columns] = format_probability_string(test_uncs.numpy())
+        else:
+            df_test[unc_columns] = np.round(test_uncs, 6)
 
     if output_path.suffix == ".pkl":
         df_test = df_test.reset_index(drop=True)
@@ -569,9 +573,13 @@ def save_individual_predictions(
     df_test[output_columns] = test_individual_preds
 
     if args.uncertainty_method not in ["none", "classification", "ensemble"]:
+        if args.calibration_method == "conformal-multilabel":
+            test_individual_uncs = format_probability_string(test_individual_uncs.numpy())
+        else:
+            test_individual_uncs = np.round(test_individual_uncs, 6)
         m, n, t = test_individual_uncs.shape
         test_individual_uncs = np.transpose(test_individual_uncs, (1, 0, 2)).reshape(n, m * t)
-        df_test[unc_columns] = np.round(test_individual_uncs, 6)
+        df_test[unc_columns] = test_individual_uncs
 
     output_path = output_path.parent / Path(
         str(args.output.stem) + "_individual" + str(output_path.suffix)
